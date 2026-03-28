@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0d0d0d" />
+  <title>rmbg</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0d;
+      --surface: #161616;
+      --border: #2a2a2a;
+      --accent: #e8ff47;
+      --accent-dim: rgba(232, 255, 71, 0.07);
+      --text: #f0f0f0;
+      --muted: #555;
+      --danger: #ff4747;
+
+      --safe-top:    env(safe-area-inset-top,    0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left:   env(safe-area-inset-left,   0px);
+      --safe-right:  env(safe-area-inset-right,  0px);
+    }
+
+    html { -webkit-text-size-adjust: 100%; }
+
+    body {
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior: none;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0.5;
+    }
+
+    .app {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding:
+        calc(32px + var(--safe-top))
+        calc(20px + var(--safe-right))
+        calc(40px + var(--safe-bottom))
+        calc(20px + var(--safe-left));
+    }
+
+    .card {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 20px;
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.8rem, 8vw, 2.4rem);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .logo span { color: var(--accent); }
+
+    .tagline {
+      font-size: clamp(0.6rem, 2.5vw, 0.7rem);
+      color: var(--muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    /* ── Drop zone ── */
+    .drop-zone {
+      position: relative;
+      border: 1.5px dashed var(--border);
+      border-radius: 8px;
+      padding: clamp(28px, 6vw, 44px) clamp(16px, 4vw, 32px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, opacity 0.2s;
+      background: var(--surface);
+      min-height: clamp(160px, 30vw, 200px);
+      overflow: hidden;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    /* NEW: disabled state during upload */
+    .drop-zone.uploading {
+      pointer-events: none;
+      opacity: 0.5;
+      cursor: not-allowed;
+      border-style: solid;
+      border-color: var(--border);
+    }
+
+    .drop-zone::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 100%, rgba(232,255,71,0.05) 0%, transparent 70%);
+      pointer-events: none;
+      transition: opacity 0.3s;
+      opacity: 0;
+    }
+
+    .drop-zone.dragover, .drop-zone:hover:not(.uploading) {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .drop-zone.dragover::after, .drop-zone:hover:not(.uploading)::after { opacity: 1; }
+    .drop-zone.dragover .icon-wrap, .drop-zone.tapped .icon-wrap {
+      transform: scale(1.1) translateY(-4px);
+    }
+
+    .icon-wrap { transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+    .scissors {
+      width: clamp(36px, 8vw, 44px);
+      height: clamp(36px, 8vw, 44px);
+      color: var(--accent);
+    }
+
+    .drop-text {
+      font-size: clamp(0.72rem, 2.8vw, 0.82rem);
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      text-align: center;
+      line-height: 1.7;
+    }
+
+    .drop-text strong { color: var(--text); font-weight: 500; }
+
+    .hint-drag { display: inline; }
+    .hint-tap  { display: none; }
+
+    @media (hover: none) {
+      .hint-drag { display: none; }
+      .hint-tap  { display: inline; }
+    }
+
+    .filetypes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+
+    .badge {
+      font-size: 0.62rem;
+      padding: 3px 8px;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+    }
+
+    /* NEW: max files badge shown in drop zone */
+    .max-files-badge {
+      font-size: 0.6rem;
+      padding: 2px 8px;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      opacity: 0.6;
+    }
+
+    #fileInput { display: none; }
+
+    /* ── Mode selector ── */
+    .mode-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .mode-btn {
+      border: 1.5px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 6px;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .mode-btn:hover  { border-color: #444; }
+    .mode-btn.active { border-color: var(--accent); background: var(--accent-dim); }
+
+    /* NEW: mode buttons disabled during upload */
+    .mode-btn.disabled-upload {
+      pointer-events: none;
+      opacity: 0.4;
+    }
+
+    .mode-btn input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 0; height: 0;
+      pointer-events: none;
+    }
+
+    .mode-swatch {
+      width: clamp(18px, 5vw, 24px);
+      height: clamp(18px, 5vw, 24px);
+      border-radius: 50%;
+      border: 1.5px solid #333;
+      flex-shrink: 0;
+    }
+
+    .mode-swatch.transparent {
+      background: repeating-conic-gradient(#3a3a3a 0% 25%, #222 0% 50%) 0 0 / 8px 8px;
+    }
+
+    .mode-swatch.white { background: #fff; border-color: #555; }
+    .mode-swatch.black { background: #000; }
+
+    .mode-label {
+      font-size: clamp(0.55rem, 2vw, 0.62rem);
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .mode-btn.active .mode-label { color: var(--accent); }
+
+    /* ── Queue ── */
+    .queue {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .queue-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px 4px;
+    }
+
+    .queue-label {
+      font-size: 0.62rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .clear-btn {
+      font-size: 0.62rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      letter-spacing: 0.06em;
+      padding: 4px 0;
+      transition: color 0.15s;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .clear-btn:hover { color: var(--danger); }
+
+    .queue-scroll {
+      max-height: clamp(180px, 35vh, 280px);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+
+    .queue-scroll::-webkit-scrollbar { width: 3px; }
+    .queue-scroll::-webkit-scrollbar-track { background: transparent; }
+    .queue-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .queue-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      animation: slideIn 0.18s ease;
+      flex-shrink: 0;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* NEW: image preview thumbnail in queue */
+    .queue-thumb {
+      width: clamp(32px, 8vw, 40px);
+      height: clamp(32px, 8vw, 40px);
+      border-radius: 4px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: var(--border);
+      /* NEW: show checkerboard behind transparent images */
+      background-image:
+        repeating-conic-gradient(#2a2a2a 0% 25%, #1a1a1a 0% 50%);
+      background-size: 8px 8px;
+    }
+
+    .queue-info { flex: 1; min-width: 0; }
+
+    .queue-name {
+      font-size: clamp(0.7rem, 2.5vw, 0.75rem);
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .queue-size { font-size: 0.62rem; color: var(--muted); margin-top: 2px; }
+
+    /* NEW: image dimensions shown under size */
+    .queue-dims {
+      font-size: 0.6rem;
+      color: var(--muted);
+      opacity: 0.6;
+      margin-top: 1px;
+    }
+
+    .queue-remove {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1.1rem;
+      line-height: 1;
+      padding: 6px 10px;
+      border-radius: 4px;
+      transition: color 0.15s, background 0.15s;
+      flex-shrink: 0;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .queue-remove:hover { color: var(--danger); background: rgba(255,71,71,0.08); }
+
+    /* NEW: disable remove buttons during upload */
+    .queue-remove:disabled {
+      pointer-events: none;
+      opacity: 0.3;
+    }
+
+    /* ── Action row ── */
+    .action-row {
+      display: flex;
+      align-items: stretch;
+      margin-top: 10px;
+    }
+
+    .count-display {
+      flex: 1;
+      min-width: 0;
+      height: clamp(44px, 11vw, 50px);
+      padding: 0 12px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-right: none;
+      border-radius: 6px 0 0 6px;
+      font-family: 'DM Mono', monospace;
+      font-size: clamp(0.65rem, 2.5vw, 0.75rem);
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    .count-display.has-files { color: var(--text); border-color: var(--accent); }
+
+    .submit-btn {
+      height: clamp(44px, 11vw, 50px);
+      padding: 0 clamp(16px, 4vw, 24px);
+      background: var(--accent);
+      color: #0d0d0d;
+      border: none;
+      border-radius: 0 6px 6px 0;
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(0.78rem, 2.8vw, 0.88rem);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      white-space: nowrap;
+      flex-shrink: 0;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .submit-btn:hover   { background: #f5ff6e; }
+    .submit-btn:active  { transform: scale(0.97); }
+    .submit-btn:disabled {
+      background: var(--border);
+      color: var(--muted);
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* NEW: loading spinner inside submit button */
+    .submit-btn .btn-spinner {
+      display: none;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(13,13,13,0.3);
+      border-top-color: #0d0d0d;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    .submit-btn.loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .submit-btn.loading .btn-spinner { display: block; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ── Progress ── */
+    .progress-wrap {
+      height: 2px;
+      background: var(--border);
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.3s;
+      margin-top: 2px;
+      border-radius: 2px;
+    }
+
+    .progress-wrap.active { opacity: 1; }
+
+    /* NEW: animated shimmer progress bar during upload */
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.25s ease-out;
+      position: relative;
+    }
+
+    .progress-bar::after {
+      content: '';
+      position: absolute;
+      top: 0; right: 0; bottom: 0;
+      width: 60px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+      animation: shimmer 1.2s ease-in-out infinite;
+      opacity: 0;
+    }
+
+    .progress-wrap.active .progress-bar::after {
+      opacity: 1;
+    }
+
+    @keyframes shimmer {
+      0%   { transform: translateX(-60px); }
+      100% { transform: translateX(0px); }
+    }
+
+    /* NEW: detailed progress text below the bar */
+    .progress-detail {
+      font-size: 0.6rem;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      margin-top: 5px;
+      height: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .progress-detail.visible { opacity: 1; }
+    .progress-detail.hidden  { opacity: 0; }
+
+    /* NEW: pulsing dot in progress detail */
+    .progress-dot {
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: dotpulse 1s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes dotpulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%     { opacity: 0.4; transform: scale(0.6); }
+    }
+
+    /* ── Status ── */
+    .status {
+      padding-top: 12px;
+      font-size: clamp(0.62rem, 2.2vw, 0.68rem);
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      min-height: 20px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status::before {
+      content: '';
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .status.ready::before   { background: var(--accent); }
+    .status.error::before   { background: var(--danger); }
+    .status.loading::before {
+      background: var(--accent);
+      animation: dotpulse 1s ease-in-out infinite;
+    }
+
+    /* ── Pulse ring ── */
+    @keyframes pulse {
+      0%   { transform: scale(1);   opacity: 0.6; }
+      100% { transform: scale(1.5); opacity: 0; }
+    }
+
+    .pulse {
+      position: absolute;
+      width: 60px; height: 60px;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent);
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .drop-zone.dragover .pulse { animation: pulse 0.9s ease-out infinite; }
+
+    /* ── NEW: Image preview modal ── */
+    .preview-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      cursor: zoom-out;
+    }
+
+    .preview-overlay.open {
+      display: flex;
+      animation: fadeIn 0.15s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .preview-img {
+      max-width: 100%;
+      max-height: 85vh;
+      border-radius: 6px;
+      box-shadow: 0 0 60px rgba(0,0,0,0.6);
+      object-fit: contain;
+      cursor: default;
+    }
+
+    .preview-close {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: var(--text);
+      font-size: 1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+      z-index: 201;
+    }
+
+    .preview-close:hover { background: rgba(255,255,255,0.2); }
+
+    /* ── NEW: queue-thumb hover shows magnify cursor ── */
+    .queue-thumb {
+      cursor: zoom-in;
+    }
+
+    /* ── NEW: max files warning toast ── */
+    .toast {
+      position: fixed;
+      bottom: calc(20px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #1a1a1a;
+      border: 1px solid var(--danger);
+      color: var(--danger);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      padding: 10px 18px;
+      border-radius: 6px;
+      z-index: 300;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s;
+      opacity: 0;
+      white-space: nowrap;
+      letter-spacing: 0.04em;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    @media (max-width: 400px) {
+      .mode-label { display: none; }
+      .mode-btn   { padding: 14px 6px; }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      .drop-zone { min-height: 120px; padding: 20px 24px; }
+      .app { padding-top: calc(16px + var(--safe-top)); padding-bottom: calc(16px + var(--safe-bottom)); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NEW: Image preview modal -->
+<div class="preview-overlay" id="previewOverlay">
+  <button class="preview-close" id="previewClose" aria-label="Close preview">×</button>
+  <img class="preview-img" id="previewImg" src="" alt="Preview" />
+</div>
+
+<!-- NEW: Max files toast -->
+<div class="toast" id="toast"></div>
+
+<div class="app">
+  <div class="card">
+
+    <div class="header">
+      <div class="logo">rm<span>bg</span></div>
+      <div class="tagline">background removal</div>
+    </div>
+
+    <form id="uploadForm" action="/" method="post" enctype="multipart/form-data">
+      <input id="fileInput" type="file" name="files"
+             accept="image/png,image/jpeg,image/webp" multiple />
+
+      <!-- Drop / tap zone -->
+      <div id="dropZone" class="drop-zone" role="button" tabindex="0"
+           aria-label="Tap or drop images to remove background">
+        <div class="pulse"></div>
+        <div class="icon-wrap">
+          <svg class="scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="6" r="3"/>
+            <circle cx="6" cy="18" r="3"/>
+            <line x1="20" y1="4"    x2="8.12"  y2="15.88"/>
+            <line x1="14.47" y1="14.48" x2="20" y2="20"/>
+            <line x1="8.12" y1="8.12"  x2="12" y2="12"/>
+          </svg>
+        </div>
+        <div class="drop-text">
+          <strong>
+            <span class="hint-drag">drop images here</span>
+            <span class="hint-tap">tap to choose images</span>
+          </strong><br>
+          <span class="hint-drag">or click to browse · paste from clipboard</span>
+          <span class="hint-tap">or paste from clipboard</span>
+        </div>
+        <div class="filetypes">
+          <span class="badge">PNG</span>
+          <span class="badge">JPG</span>
+          <span class="badge">WEBP</span>
+          <!-- NEW: max files indicator -->
+          <span class="max-files-badge" id="maxFilesBadge">max 10</span>
+        </div>
+      </div>
+
+      <!-- Background mode -->
+      <div class="mode-row" role="group" aria-label="Output background">
+        <label class="mode-btn active">
+          <input type="radio" name="mode" value="transparent" checked />
+          <div class="mode-swatch transparent"></div>
+          <span class="mode-label">transparent</span>
+        </label>
+        <label class="mode-btn">
+          <input type="radio" name="mode" value="white" />
+          <div class="mode-swatch white"></div>
+          <span class="mode-label">white</span>
+        </label>
+        <label class="mode-btn">
+          <input type="radio" name="mode" value="black" />
+          <div class="mode-swatch black"></div>
+          <span class="mode-label">black</span>
+        </label>
+      </div>
+
+      <!-- File queue -->
+      <div class="queue" id="queue" style="display:none;">
+        <div class="queue-header">
+          <span class="queue-label" id="queueLabel">0 images queued</span>
+          <button type="button" class="clear-btn" id="clearBtn">clear all</button>
+        </div>
+        <div class="queue-scroll" id="queueItems"></div>
+      </div>
+
+      <!-- NEW: progress with detail text -->
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="progress-detail hidden" id="progressDetail">
+        <div class="progress-dot"></div>
+        <span id="progressText"></span>
+      </div>
+
+      <!-- Action bar -->
+      <div class="action-row">
+        <div class="count-display" id="countDisplay">no files selected</div>
+        <!-- NEW: button has spinner element inside -->
+        <button type="submit" class="submit-btn" id="submitBtn" disabled>
+          <div class="btn-spinner"></div>
+          <span id="submitLabel">remove →</span>
+        </button>
+      </div>
+    </form>
+
+    <div class="status" id="status">idle — waiting for images</div>
+
+  </div>
+</div>
+
+<script>
+  const dropZone      = document.getElementById('dropZone');
+  const fileInput     = document.getElementById('fileInput');
+  const uploadForm    = document.getElementById('uploadForm');
+  const submitBtn     = document.getElementById('submitBtn');
+  const submitLabel   = document.getElementById('submitLabel');
+  const countDisplay  = document.getElementById('countDisplay');
+  const progressWrap  = document.getElementById('progressWrap');
+  const progressBar   = document.getElementById('progressBar');
+  const progressDetail = document.getElementById('progressDetail');
+  const progressText  = document.getElementById('progressText');
+  const statusEl      = document.getElementById('status');
+  const queue         = document.getElementById('queue');
+  const queueItems    = document.getElementById('queueItems');
+  const queueLabel    = document.getElementById('queueLabel');
+  const clearBtn      = document.getElementById('clearBtn');
+  const modeBtns      = document.querySelectorAll('.mode-btn');
+  const previewOverlay = document.getElementById('previewOverlay');
+  const previewImg    = document.getElementById('previewImg');
+  const previewClose  = document.getElementById('previewClose');
+  const toast         = document.getElementById('toast');
+  const maxFilesBadge = document.getElementById('maxFilesBadge');
+
+  const ALLOWED  = ['image/png', 'image/jpeg', 'image/webp'];
+  const MAX_FILES = 10; // ← change this to adjust the limit
+  let files = [];
+  let isUploading = false;
+  let toastTimer = null;
+
+  // ── Mode selector ──
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (isUploading) return;
+      modeBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  // ── Utilities ──
+  function fmt(bytes) {
+    return bytes < 1024 * 1024
+      ? (bytes / 1024).toFixed(0) + ' KB'
+      : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function setStatus(msg, type = '') {
+    statusEl.textContent = msg;
+    statusEl.className = 'status ' + type;
+  }
+
+  function syncInputFiles() {
+    const dt = new DataTransfer();
+    files.forEach(f => dt.items.add(f));
+    fileInput.files = dt.files;
+  }
+
+  // NEW: show toast message
+  function showToast(msg) {
+    if (toastTimer) clearTimeout(toastTimer);
+    toast.textContent = msg;
+    toast.classList.add('show');
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
+  }
+
+  // NEW: update max files badge
+  function updateMaxBadge() {
+    const remaining = MAX_FILES - files.length;
+    if (files.length === 0) {
+      maxFilesBadge.textContent = `max ${MAX_FILES}`;
+      maxFilesBadge.style.color = '';
+    } else if (remaining === 0) {
+      maxFilesBadge.textContent = `limit reached`;
+      maxFilesBadge.style.color = 'var(--danger)';
+    } else {
+      maxFilesBadge.textContent = `${remaining} remaining`;
+      maxFilesBadge.style.color = '';
+    }
+  }
+
+  // NEW: open image preview
+  function openPreview(file) {
+    const url = URL.createObjectURL(file);
+    previewImg.src = url;
+    previewImg.onload = () => URL.revokeObjectURL(url);
+    previewOverlay.classList.add('open');
+  }
+
+  function closePreview() {
+    previewOverlay.classList.remove('open');
+    previewImg.src = '';
+  }
+
+  previewClose.addEventListener('click', closePreview);
+  previewOverlay.addEventListener('click', e => {
+    if (e.target === previewOverlay) closePreview();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closePreview();
+  });
+
+  // NEW: set uploading state — disables drop zone and mode buttons
+  function setUploading(uploading) {
+    isUploading = uploading;
+    dropZone.classList.toggle('uploading', uploading);
+    modeBtns.forEach(b => b.classList.toggle('disabled-upload', uploading));
+    clearBtn.disabled = uploading;
+    // Disable all remove buttons in queue
+    document.querySelectorAll('.queue-remove').forEach(btn => {
+      btn.disabled = uploading;
+    });
+  }
+
+  // NEW: update progress bar with real XHR percentage
+  function setProgress(pct, detailMsg) {
+    progressBar.style.width = pct + '%';
+    if (detailMsg !== undefined) {
+      progressText.textContent = detailMsg;
+      progressDetail.className = 'progress-detail visible';
+    }
+  }
+
+  // ── Render queue ──
+  function renderQueue() {
+    const count = files.length;
+    queue.style.display = count ? '' : 'none';
+    queueLabel.textContent = `${count} image${count !== 1 ? 's' : ''} queued`;
+    const total = files.reduce((a, f) => a + f.size, 0);
+    countDisplay.textContent = count
+      ? `${count} file${count !== 1 ? 's' : ''} · ${fmt(total)}`
+      : 'no files selected';
+    countDisplay.classList.toggle('has-files', count > 0);
+    submitBtn.disabled = count === 0 || isUploading;
+    setStatus(
+      count ? `ready — ${count} image${count !== 1 ? 's' : ''} selected` : 'idle — waiting for images',
+      count ? 'ready' : ''
+    );
+    updateMaxBadge();
+
+    queueItems.innerHTML = '';
+    files.forEach((file, i) => {
+      const item = document.createElement('div');
+      item.className = 'queue-item';
+
+      // NEW: thumbnail that opens preview on click
+      const thumb = document.createElement('img');
+      thumb.className = 'queue-thumb';
+      thumb.alt = file.name;
+      thumb.title = 'Click to preview';
+      const url = URL.createObjectURL(file);
+      thumb.src = url;
+      thumb.onload = () => URL.revokeObjectURL(url);
+      thumb.addEventListener('click', () => {
+        if (!isUploading) openPreview(file);
+      });
+
+      const info = document.createElement('div');
+      info.className = 'queue-info';
+
+      // NEW: load image to get dimensions
+      const dimSpan = document.createElement('div');
+      dimSpan.className = 'queue-dims';
+      dimSpan.textContent = '…';
+
+      const tempImg = new Image();
+      const dimUrl = URL.createObjectURL(file);
+      tempImg.onload = () => {
+        dimSpan.textContent = `${tempImg.naturalWidth} × ${tempImg.naturalHeight}`;
+        URL.revokeObjectURL(dimUrl);
+      };
+      tempImg.src = dimUrl;
+
+      info.innerHTML =
+        `<div class="queue-name">${file.name}</div>` +
+        `<div class="queue-size">${fmt(file.size)}</div>`;
+      info.appendChild(dimSpan);
+
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'queue-remove';
+      rm.textContent = '×';
+      rm.setAttribute('aria-label', `Remove ${file.name}`);
+      rm.disabled = isUploading;
+      rm.addEventListener('click', () => {
+        files.splice(i, 1);
+        syncInputFiles();
+        renderQueue();
+      });
+
+      item.append(thumb, info, rm);
+      queueItems.appendChild(item);
+    });
+  }
+
+  // ── Add files — NEW: enforces MAX_FILES limit ──
+  function addFiles(newFiles) {
+    if (isUploading) return;
+    let rejected = 0;
+    let limitHit = 0;
+    [...newFiles].forEach(f => {
+      if (!ALLOWED.includes(f.type)) { rejected++; return; }
+      if (files.find(x => x.name === f.name && x.size === f.size)) return;
+      if (files.length >= MAX_FILES) { limitHit++; return; }
+      files.push(f);
+    });
+    syncInputFiles();
+    renderQueue();
+    if (rejected)  setStatus(`${rejected} file(s) skipped — PNG, JPG or WEBP only`, 'error');
+    if (limitHit)  showToast(`max ${MAX_FILES} images — ${limitHit} file(s) not added`);
+  }
+
+  // ── Drop zone: click / keyboard ──
+  dropZone.addEventListener('click', () => {
+    if (!isUploading) fileInput.click();
+  });
+  dropZone.addEventListener('keydown', e => {
+    if (!isUploading && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fileInput.click(); }
+  });
+
+  dropZone.addEventListener('touchstart', () => {
+    if (!isUploading) dropZone.classList.add('tapped');
+  }, { passive: true });
+  dropZone.addEventListener('touchend', () => dropZone.classList.remove('tapped'), { passive: true });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) addFiles(fileInput.files);
+  });
+
+  // ── Drag & drop — NEW: blocked during upload ──
+  dropZone.addEventListener('dragenter', e => {
+    e.preventDefault();
+    if (!isUploading) dropZone.classList.add('dragover');
+  });
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    if (!isUploading) dropZone.classList.add('dragover');
+  });
+  dropZone.addEventListener('dragleave', e => {
+    if (!dropZone.contains(e.relatedTarget)) dropZone.classList.remove('dragover');
+  });
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (!isUploading && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+
+  document.addEventListener('paste', e => {
+    if (isUploading) return;
+    const imgs = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith('image/'));
+    if (imgs.length) addFiles(imgs.map(i => i.getAsFile()));
+  });
+
+  clearBtn.addEventListener('click', () => {
+    if (isUploading) return;
+    files = [];
+    syncInputFiles();
+    renderQueue();
+  });
+
+  // ── Submit — NEW: XHR with real upload progress ──
+  uploadForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!files.length || isUploading) return;
+
+    setUploading(true);
+    submitBtn.classList.add('loading');
+    submitLabel.textContent = 'uploading…';
+    progressWrap.classList.add('active');
+    setProgress(0, `preparing ${files.length} image${files.length !== 1 ? 's' : ''}…`);
+    setStatus(`uploading ${files.length} image${files.length !== 1 ? 's' : ''}…`, 'loading');
+
+    const formData = new FormData();
+    files.forEach(file => formData.append('files', file));
+    const modeInput = document.querySelector('.mode-btn.active input[name="mode"]');
+    if (modeInput?.value) formData.append('mode', modeInput.value);
+
+    try {
+      // Use XHR instead of fetch so we get upload progress events
+      const result = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+
+        // NEW: real upload progress
+        xhr.upload.addEventListener('progress', e => {
+          if (e.lengthComputable) {
+            const pct = Math.round((e.loaded / e.total) * 85); // 0–85% for upload
+            const uploaded = fmt(e.loaded);
+            const total    = fmt(e.total);
+            setProgress(pct, `uploading… ${uploaded} / ${total}`);
+            submitLabel.textContent = `${pct}%`;
+          }
+        });
+
+        xhr.upload.addEventListener('load', () => {
+          setProgress(88, 'processing on server…');
+          submitLabel.textContent = 'processing…';
+          setStatus('removing backgrounds…', 'loading');
+        });
+
+        xhr.addEventListener('load', () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve({ ok: true, xhr });
+          } else {
+            try {
+              const payload = JSON.parse(xhr.responseText);
+              reject(new Error(payload?.error || `Server error ${xhr.status}`));
+            } catch {
+              reject(new Error(`Server error ${xhr.status}`));
+            }
+          }
+        });
+
+        xhr.addEventListener('error', () => reject(new Error('Network error')));
+        xhr.addEventListener('abort', () => reject(new Error('Upload cancelled')));
+
+        xhr.open('POST', uploadForm.action);
+        xhr.responseType = 'blob';
+        xhr.send(formData);
+      });
+
+      // Extract filename from Content-Disposition
+      const cd = result.xhr.getResponseHeader('Content-Disposition') || '';
+      const filenameMatch = cd.match(/filename\*=UTF-8''([^;\n]+)/) || cd.match(/filename="?([^";]+)"?/);
+      const filename = filenameMatch
+        ? decodeURIComponent(filenameMatch[1])
+        : (files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '_rmbg.png') : 'rmbg_results.zip');
+
+      setProgress(100, 'download starting…');
+      setStatus('complete — download started', 'ready');
+      submitLabel.textContent = 'done ✓';
+
+      const url = URL.createObjectURL(result.xhr.response);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+
+      // Delay so user clearly sees "done ✓" before the UI resets
+      await new Promise(r => setTimeout(r, 2000));
+
+      // Reset files and queue after successful upload
+      files = [];
+      syncInputFiles();
+
+    } catch (err) {
+      console.error(err);
+      setStatus(err.message || 'network error — please try again', 'error');
+      setProgress(0);
+      progressDetail.className = 'progress-detail hidden';
+    } finally {
+      setUploading(false);
+      submitBtn.classList.remove('loading');
+      submitLabel.textContent = 'remove →';
+      progressWrap.classList.remove('active');
+      setProgress(0);
+      // Re-render queue — reflects cleared state on success, unchanged state on error
+      renderQueue();
+      setTimeout(() => {
+        progressDetail.className = 'progress-detail hidden';
+      }, 400);
+    }
+  });
+</script>
+</body>
+</html>
